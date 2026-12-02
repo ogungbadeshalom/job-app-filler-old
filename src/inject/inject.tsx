@@ -18,10 +18,13 @@ const inputRegistrars: [string, InputSetup][] = [
   ['boards.eu.greenhouse.io', greenhouse],
   ['ashbyhq.com', ashby],
 ]
+const noopRegistrar: InputSetup = async () => {}
 const getRegisterInput = (domain: string): InputSetup => {
-  return inputRegistrars.find((site) => {
-    return domain.endsWith(site[0])
-  })[1]
+  return (
+    inputRegistrars.find((site) => {
+      return domain.endsWith(site[0])
+    })?.[1] ?? noopRegistrar
+  )
 }
 
 const run = async () => {
