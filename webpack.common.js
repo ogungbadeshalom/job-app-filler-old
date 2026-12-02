@@ -43,6 +43,11 @@ module.exports = {
           from: path.resolve('src/static'),
           to: path.resolve('dist'),
         },
+        {
+          // pdfjs worker needed at runtime for resume text extraction
+          from: path.resolve('node_modules/pdfjs-dist/build/pdf.worker.min.mjs'),
+          to: path.resolve('dist/pdf.worker.min.mjs'),
+        },
       ],
     }),
     new webpack.DefinePlugin(envKeys),

@@ -61,8 +61,29 @@ export const App: FC<{}> = () => {
     if (!file) return
     try {
       const stored = await fileToLocalStorage(file)
-      setAiSettings((prev) => ({ ...prev, resumeFile: stored }))
-      notify(`Resume saved: ${file.name}`)
+      // Auto-extract text from the uploaded resume so the AI can fill the
+      // form even if the user never pasted text into the "Resume text" box.
+      // (PDF via pdfjs, text via FileReader; others fall back silently.)
+      let extracted = ''
+      try {
+        if (/\.pdf$/i.test(file.name)) {
+          extracted = await extractPdfText(file)
+        } else if (/\.(txt|md)$/i.test(file.name)) {
+          extracted = await file.text()
+        } else {
+          extracted = ''
+        }
+      } catch {}
+      setAiSettings((prev) => ({
+        ...prev,
+        resumeFile: stored,
+        resumeText: extracted || prev.resumeText,
+      }))
+      notify(
+        `Resume saved: ${file.name}${
+          extracted ? ' (text extracted ✓)' : ' — paste text manually'
+        }`
+      )
     } catch (err) {
       notify('Could not read that file.')
     }
@@ -71,6 +92,38 @@ export const App: FC<{}> = () => {
   const removeResumeFile = () => {
     setAiSettings((prev) => ({ ...prev, resumeFile: null }))
   }
+
+  // PDF text extraction via pdfjs-dist (handles CID/hex-encoded fonts that a
+    // regex scanner can't decode). Worker ships as dist/pdf.worker.min.mjs.
+    const extractPdfText = async (file: File): Promise<string> => {
+      try {
+        const { getDocument, GlobalWorkerOptions } = await import(
+          /* webpackChunkName: "pdfjs" */ 'pdfjs-dist'
+        )
+        GlobalWorkerOptions.workerSrc = chrome.runtime.getURL(
+          'pdf.worker.min.mjs'
+        )
+        const data = await file.arrayBuffer()
+        const loadingTask = getDocument({ data })
+        const doc = await loadingTask.promise
+        const parts: string[] = []
+        for (let p = 1; p <= doc.numPages; p++) {
+          const page = await doc.getPage(p)
+          const content = await page.getTextContent()
+          const line = content.items
+            .map((it: any) => (typeof it.str === 'string' ? it.str : ''))
+            .join(' ')
+          if (line.trim()) parts.push(line)
+        }
+        try {
+          await loadingTask.destroy()
+        } catch {}
+        return parts.join('\n').replace(/ {2,}/g, ' ').trim()
+      } catch (e) {
+        console.error('[jaf] PDF extraction failed:', e)
+        return ''
+      }
+    }
 
   return (
     <ThemeProvider theme={theme}>

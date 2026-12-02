@@ -69,13 +69,23 @@ function collectFields(): AiField[] {
 
 /** Collect live file-upload fields (for resume attachment). */
 function collectFileFields() {
-  return FIELD_REGISTRY.filter(
-    (f) =>
-      f.element.isConnected &&
-      (f.fieldType === 'FileInput' ||
-        f.fieldType === 'SingleFileUpload' ||
-        f.fieldType === 'MultiFileUpload')
-  )
+  return FIELD_REGISTRY.filter((f) => {
+    if (!f.element.isConnected) return false
+    if (
+      f.fieldType !== 'FileInput' &&
+      f.fieldType !== 'SingleFileUpload' &&
+      f.fieldType !== 'MultiFileUpload'
+    ) {
+      return false
+    }
+    // NEVER attach the resume to a cover-letter upload field — the cover
+    // letter is a different document. This was dropping the user's resume
+    // into the cover letter file box ("it only fills resume + cover letter").
+    const label = String(f.fieldName || '').toLowerCase()
+    if (label.includes('cover') && label.includes('letter')) return false
+    if (label.includes('coverletter')) return false
+    return true
+  })
 }
 
 /**
