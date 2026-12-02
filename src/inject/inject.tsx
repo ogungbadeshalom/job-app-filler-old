@@ -27,17 +27,26 @@ const getRegisterInput = (domain: string): InputSetup => {
 const run = async () => {
   const RegisterInputs = getRegisterInput(window.location.host)
   const observer = new MutationObserver(async (_) => {
-    RegisterInputs(document)
-    // Greenhouse/Ashby/Workday re-render form DOM on every step, which can
-    // remove our floating button. Re-mount it whenever it goes missing.
-    mountAiButton()
+    // The button must mount FIRST and survive anything field-registration
+    // throws (a throwing RegisterInputs once killed run() before mountAiButton,
+    // so the button never appeared on some boards).
+    try {
+      mountAiButton()
+    } catch {}
+    try {
+      RegisterInputs(document)
+    } catch {}
   })
   observer.observe(document.body, {
     childList: true,
     subtree: true,
   })
-  RegisterInputs(document)
-  mountAiButton()
+  try {
+    mountAiButton()
+  } catch {}
+  try {
+    RegisterInputs(document)
+  } catch {}
 }
 
 /** Collect all discovered fields into AiField descriptors (live fields only). */

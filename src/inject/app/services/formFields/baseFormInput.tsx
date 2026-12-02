@@ -89,7 +89,12 @@ export abstract class BaseFormInput<AnswerType> {
     this.element.setAttribute('job-app-filler', this.uuid)
     FIELD_REGISTRY.push(this)
     this.listenForChanges()
-    this.attachReactApp(<App backend={this} />, element)
+    // Per-field widget UI intentionally NOT attached anymore (Shalom, Dec 2026):
+    // the Fill/Save/MoreInfo row rendered INSIDE every field container, which
+    // made fields visibly bigger, and a throwing attachReactApp killed run()
+    // before the Apply All button could mount. Registration + fill() still
+    // work without any UI - Apply All owns the whole flow now.
+    // this.attachReactApp(<App backend={this} />, element)
   }
 
   static async autoDiscover(node: Node = document) {
