@@ -1,4 +1,5 @@
 import { FieldPath } from './types'
+import { LocalStorageFile } from './file'
 
 export type AiField = {
   index: number
@@ -17,6 +18,8 @@ export type AiSettings = {
   apiKey: string
   model: string
   resumeText: string
+  /** Optional resume file (base64), attached to file-upload fields by Apply All. */
+  resumeFile?: LocalStorageFile | null
 }
 
 export const DEFAULT_AI_SETTINGS: AiSettings = {
@@ -24,6 +27,7 @@ export const DEFAULT_AI_SETTINGS: AiSettings = {
   apiKey: '',
   model: 'deepseek-v4-flash',
   resumeText: '',
+  resumeFile: null,
 }
 
 export function buildAiPrompt(resumeText: string, fields: AiField[]): {
@@ -42,10 +46,11 @@ export function buildAiPrompt(resumeText: string, fields: AiField[]): {
       'Rules: ' +
       '(1) Use exact values from the resume when they exist (name, email, URLs, employer names, schools, dates). ' +
       '(2) For open questions (e.g. "Why do you want to work here?", "What challenges do you expect?"), write a concise, professional, compelling 1-3 sentence answer derived from the resume\'s skills, experience, and projects. ' +
-      '(3) For yes/no and eligibility questions, infer the best answer from the resume; if the resume does not clearly contradict it, answer "Yes" when the applicant\'s experience plausibly relates, otherwise "No". ' +
-      '(4) For missing personal facts (country, city, phone), infer from the resume (e.g. education location); if truly unknowable, give the most reasonable answer. ' +
-      '(5) Never invent specific employers, schools, titles, dates, phone numbers, or URLs that are not present in the resume. ' +
-      'Answer every question; only use null if the field is truly not applicable.',
+      '(3) For a "cover letter" field, write a SHORT original cover letter of 2-4 sentences — greet, state interest in the role, one line on relevant experience, sign off. NEVER paste the resume text verbatim into the cover letter or any other field; always paraphrase and keep it brief. ' +
+      '(4) For yes/no and eligibility questions, infer the best answer from the resume; if the resume does not clearly contradict it, answer "Yes" when the applicant\'s experience plausibly relates, otherwise "No". ' +
+      '(5) For missing personal facts (country, city, phone), infer from the resume (e.g. education location); if truly unknowable, give the most reasonable answer. ' +
+      '(6) Never invent specific employers, schools, titles, dates, phone numbers, or URLs that are not present in the resume. ' +
+      'Answer every question; only use null if the field is truly not applicable. Keep every answer concise (never more than 4 sentences) so the whole response stays small.',
     user: `RESUME TEXT:\n"""\n${resumeText}\n"""\n\nFORM FIELDS:\n[${fieldList}]\n\nReturn JSON: {"answers": [{"index": 0, "answer": "value"}, ...]} — one entry for EVERY field index.`,
   }
 }

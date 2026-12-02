@@ -120,4 +120,21 @@ export class FileMulti extends WorkdayBaseInput<any> {
       }
     })
   }
+
+  /** Attach the stored resume file to this upload field (used by Apply All). */
+  async attachFile(file: File): Promise<boolean> {
+    await fieldFillerQueue.enqueue(async () => {
+      for (const button of this.uploadedFileDeleteButtonElements) {
+        button.click()
+      }
+      await sleep(50)
+      const fakeEvent = {
+        dataTransfer: { files: [file] },
+        preventDefault: () => {},
+        stopPropagation: () => {},
+      }
+      getReactProps(this.dropZoneElement).onDrop(fakeEvent)
+    })
+    return true
+  }
 }

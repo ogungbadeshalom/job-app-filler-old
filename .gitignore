@@ -5,3 +5,14 @@ package-lock.json
 releases
 .DS_Store
 .vscode
+
+# local dev/test harness (box-specific paths, never ship)
+/mock-llm.js
+/verify-*.js
+/repro-*.js
+/probe-*.js
+/diag-*.js
+/find-gh.js
+/ai-flow.js
+/e2e-fill.js
+/smoke-final.js

@@ -85,4 +85,13 @@ export class File extends GreenhouseBaseInput<any> {
       }
     })
   }
+
+  /** Attach the stored resume file to this upload field (used by Apply All). */
+  async attachFile(file: globalThis.File): Promise<boolean> {
+    await fieldFillerQueue.enqueue(async () => {
+      this.deleteButtonElement?.click()
+      dispatchFileDragEvent('drop', this.dropZoneElement, [file])
+    })
+    return true
+  }
 }

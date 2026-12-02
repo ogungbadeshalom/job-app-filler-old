@@ -1,11 +1,13 @@
-import React, { FC, useEffect, useState } from 'react'
+import React, { FC, useEffect, useRef, useState } from 'react'
 import './popup.css'
 import {
   Box,
   Button,
+  Chip,
   Container,
   Divider,
   IconButton,
+  Paper,
   Snackbar,
   SnackbarCloseReason,
   Stack,
@@ -19,6 +21,7 @@ import { theme } from '@src/shared/utils/react'
 import { ContentCopyIcon, GitHubIcon, OpenInNewIcon } from '@src/shared/utils/icons'
 import { LogoTitleBar } from '@src/shared/components/LogoTitleBar'
 import { DEFAULT_AI_SETTINGS, AiSettings } from '@src/shared/utils/ai'
+import { fileToLocalStorage } from '@src/shared/utils/file'
 
 const EMAIL_ADDRESS = 'badeshalom@gmail.com'
 
@@ -26,6 +29,7 @@ export const App: FC<{}> = () => {
   const [snackbarOpen, setSnackbarOpen] = useState<boolean>(false)
   const [snackbarMessage, setSnackbarMessage] = useState<string>('')
   const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI_SETTINGS)
+  const resumeFileRef = useRef<HTMLInputElement>(null)
   const handleCloseSnackbar = (
     event: React.SyntheticEvent | Event,
     reason?: SnackbarCloseReason
@@ -50,6 +54,24 @@ export const App: FC<{}> = () => {
     notify('Saved ✓')
   }
 
+  const onResumeFilePicked = async (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    try {
+      const stored = await fileToLocalStorage(file)
+      setAiSettings((prev) => ({ ...prev, resumeFile: stored }))
+      notify(`Resume saved: ${file.name}`)
+    } catch (err) {
+      notify('Could not read that file.')
+    }
+  }
+
+  const removeResumeFile = () => {
+    setAiSettings((prev) => ({ ...prev, resumeFile: null }))
+  }
+
   return (
     <ThemeProvider theme={theme}>
       <Box pb={'1em'}>
@@ -57,8 +79,15 @@ export const App: FC<{}> = () => {
       </Box>
       <Box component={'main'}>
         <Container sx={{ my: 2 }}>
-          <Typography variant="h6" sx={{ mb: 1 }}>
-            The Best Autofill Since Sliced Bread.
+          <Paper elevation={1} sx={{ p: 1.5, mb: 2, bgcolor: 'primary.light' }}>
+            <Typography variant="body2" color="primary.contrastText">
+              <strong>✨ Apply All</strong> fills every field on the page in one
+              click — including attaching your resume file.
+            </Typography>
+          </Paper>
+          <Typography variant="body2" sx={{ mb: 1 }}>
+            Open a job application and press the <strong>Apply All</strong>{' '}
+            button (bottom-right of the page).
           </Typography>
           <Stack direction={'row'} spacing={1}>
             <Button
@@ -93,12 +122,41 @@ export const App: FC<{}> = () => {
           </Stack>
           <Divider sx={{ my: 2 }} />
           <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
-            AI Autofill
+            Resume file
           </Typography>
           <Typography mb={1} variant="body2">
-            Paste your resume text, add an LLM API key, then press ✨ on any
-            job application form to fill all fields from your resume.
-            Everything is stored locally in your browser.
+            Upload your resume — Apply All attaches it to file-upload fields
+            (resume, cover letter) automatically.
+          </Typography>
+          <input
+            ref={resumeFileRef}
+            type="file"
+            accept=".pdf,.doc,.docx,.txt,.rtf,.md"
+            style={{ display: 'none' }}
+            onChange={onResumeFilePicked}
+          />
+          {aiSettings.resumeFile ? (
+            <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
+              <Chip
+                label={aiSettings.resumeFile.name}
+                size="small"
+                color="success"
+                onDelete={removeResumeFile}
+              />
+            </Stack>
+          ) : (
+            <Button
+              variant="outlined"
+              onClick={() => resumeFileRef.current?.click()}
+              fullWidth
+              sx={{ mb: 1 }}
+            >
+              Upload resume…
+            </Button>
+          )}
+          <Divider sx={{ my: 2 }} />
+          <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
+            Resume text
           </Typography>
           <TextField
             label="Resume text"
@@ -148,17 +206,17 @@ export const App: FC<{}> = () => {
             sx={{ mb: 1 }}
           />
           <Button variant="contained" onClick={saveAiSettings} fullWidth>
-            Save AI settings
+            Save settings
           </Button>
           <Divider sx={{ my: 2 }} />
           <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>
             Features
           </Typography>
-          <Typography mb={1}>Works. Well.</Typography>
-          <Typography mb={1}>Completely free, No login required.</Typography>
+          <Typography mb={1}>One-click Apply All on any ATS form.</Typography>
+          <Typography mb={1}>Resume file + resume text autofill. Free, no login.</Typography>
           <Typography mb={1}>
             Your data is stored locally, on your browser and isn't sent{' '}
-            <em>anywhere</em>.
+            <em>anywhere</em> (except the optional AI request you configure).
           </Typography>
           <Divider sx={{ my: 2 }} />
           <Box my={1}>

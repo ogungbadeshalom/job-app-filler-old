@@ -30,7 +30,7 @@ chrome.runtime.onMessage.addListener(
           { role: 'user', content: user },
         ],
         temperature: 0,
-        max_tokens: 2000,
+        max_tokens: 8000,
       }),
     })
       .then(async (res) => {

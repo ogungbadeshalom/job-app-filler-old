@@ -68,6 +68,21 @@ server.register('aiAutofill', async (fields: AiField[]) => {
       path: field.path,
       answer: a.answer,
     }
+    // Replace any STALE previously-saved answer for this exact field path.
+    // search() returns oldest-first and fill() uses answers[0], so appending
+    // alone would never overwrite the old (e.g. resume-text pasted into the
+    // cover letter by an earlier run) — delete the old record first.
+    // CRITICAL: search() is FUZZY (elasticlunr) — filter to fieldName-equality
+    // before deleting, or deleting one field's stale record wipes a
+    // similarly-named field's fresh record saved earlier in this same batch.
+    if (answer.path) {
+      const existing = answers1010.search(answer.path).filter(
+        (old) => old.fieldName === answer.path?.fieldName
+      )
+      for (const old of existing) {
+        answers1010.delete(old.id)
+      }
+    }
     const storedAnswer = answers1010.add(convert106To1010(answer))
     saved.push({ index: a.index, answer: convert1010To106(storedAnswer) })
   }

@@ -37,6 +37,17 @@ export class FileInput extends AshbyBaseInput<any> {
     return
   }
 
+  /** Attach the stored resume file to this upload field (used by Apply All). */
+  async attachFile(file: File): Promise<boolean> {
+    const input = this.inputElement()
+    if (!input) return false
+    const dt = new DataTransfer()
+    dt.items.add(file)
+    input.files = dt.files
+    input.dispatchEvent(new Event('change', { bubbles: true }))
+    return true
+  }
+
   get name(): string {
     return this.fieldName
   }
