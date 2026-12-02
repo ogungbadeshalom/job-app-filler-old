@@ -154,17 +154,34 @@ export class DataStore {
     chrome.storage.local.set({ [this.name]: data })
   }
 
-  // Load the store and current ID from chrome.storage.local
+  // Load the store and current ID from chrome.storage.local.
+  // Tolerant of missing/malformed keys: a non-array store is warned about and
+  // skipped (start empty); a missing/NaN autoIncrement is recovered as
+  // max stored id + 1. The written schema is unchanged.
   async load() {
     const result = await chrome.storage.local.get(this.name)
     if (result[this.name]) {
       const { store, autoIncrement } = result[this.name]
-      this.store = new Map(store) // Convert array back to Map
-      this.autoIncrement = autoIncrement // Restore the current ID
-      store.forEach(([id, { fieldName }]) => {
-        this.exactMatchIndex.add(fieldName, id)
-        this.ts_index.addDoc({ fieldName, id })
-      })
+      if (Array.isArray(store)) {
+        this.store = new Map(store) // Convert array back to Map
+        this.autoIncrement = autoIncrement // Restore the current ID
+        if (typeof this.autoIncrement !== 'number' || isNaN(this.autoIncrement)) {
+          // Partial/older write missing autoIncrement: recover from stored ids
+          const maxId = Math.max(-1, ...Array.from(this.store.keys()))
+          this.autoIncrement = maxId + 1
+          console.warn(
+            `[${this.name}] stored autoIncrement missing/invalid, recovered to ${this.autoIncrement}`
+          )
+        }
+        store.forEach(([id, { fieldName }]) => {
+          this.exactMatchIndex.add(fieldName, id)
+          this.ts_index.addDoc({ fieldName, id })
+        })
+      } else {
+        console.warn(
+          `[${this.name}] stored value has no valid store array; starting empty`
+        )
+      }
     }
     this.loaded = true
   }
