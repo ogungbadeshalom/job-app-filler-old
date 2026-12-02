@@ -28,6 +28,9 @@ const run = async () => {
   const RegisterInputs = getRegisterInput(window.location.host)
   const observer = new MutationObserver(async (_) => {
     RegisterInputs(document)
+    // Greenhouse/Ashby/Workday re-render form DOM on every step, which can
+    // remove our floating button. Re-mount it whenever it goes missing.
+    mountAiButton()
   })
   observer.observe(document.body, {
     childList: true,
@@ -37,24 +40,33 @@ const run = async () => {
   mountAiButton()
 }
 
-/** Collect all discovered fields into AiField descriptors. */
+/** Collect all discovered fields into AiField descriptors (live fields only). */
 function collectFields(): AiField[] {
   return FIELD_REGISTRY.map((field, index) => ({
     index,
     label: field.fieldName || field.fieldType,
     fieldType: field.fieldType as string,
     path: field.path,
-  })).filter((f) => f.fieldType !== 'FileInput')
+  }))
+    .filter(
+      (f) =>
+        f.fieldType !== 'FileInput' &&
+        FIELD_REGISTRY[f.index].element.isConnected
+    )
 }
 
-/** Global floating "AI Fill" button. */
+/** Global floating "Apply All" button. Persistent: re-mounted by the observer. */
 function mountAiButton() {
-  const existing = document.getElementById('jaf-ai-button')
-  if (existing) return
+  const containerId = 'jaf-ai-button'
+  const existing = document.getElementById(containerId)
+  if (existing) {
+    existing.style.display = 'flex'
+    return
+  }
   const rootElement = document.createElement('div')
-  rootElement.id = 'jaf-ai-button'
+  rootElement.id = containerId
   rootElement.style.cssText =
-    'position:fixed;bottom:16px;right:16px;z-index:2147483647;'
+    'position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;'
   document.body.appendChild(rootElement)
   createRoot(rootElement).render(
     <AiButton
@@ -64,31 +76,78 @@ function mountAiButton() {
           status('No form fields detected on this page.')
           return
         }
-        status(`Asking AI for ${fields.length} fields...`)
-        try {
-          const res = await contentScriptAPI.send('aiAutofill', fields, 120000)
-          if (!res.ok) {
-            status(String(res.data?.message || 'AI autofill failed'))
+
+        // 1) Fill every field that already has a saved answer (no API needed).
+        let filled = 0
+        const filledIndexes = new Set<number>()
+        for (const [i, field] of FIELD_REGISTRY.entries()) {
+          if (!field.element.isConnected) continue
+          const answers = await field.answer().catch(() => [])
+          if (answers.length > 0) {
+            await field.fill().catch(() => {})
+            field.triggerReactUpdate()
+            filled++
+            filledIndexes.add(i)
+          }
+        }
+
+        // 2) Ask AI only for the fields still missing an answer.
+        const aiFields = fields.filter((f) => !filledIndexes.has(f.index))
+        if (aiFields.length > 0) {
+          status(`Asking AI for ${aiFields.length} fields...`)
+          try {
+            const res = await contentScriptAPI.send(
+              'aiAutofill',
+              aiFields,
+              120000
+            )
+            if (!res.ok) {
+              status(
+                `${filled} filled from saved answers. AI: ${
+                  String(res.data?.message || 'failed')
+                }`
+              )
+              return
+            }
+            const saved = (res.data || []) as { index: number }[]
+            const byIndex = new Map(saved.map((s) => [s.index, s]))
+            for (const f of aiFields) {
+              if (byIndex.has(f.index)) {
+                const field = FIELD_REGISTRY[f.index]
+                await field.fill().catch(() => {})
+                field.triggerReactUpdate()
+                filled++
+              }
+            }
+          } catch (err) {
+            status(
+              `${filled} filled from saved answers. AI error: ${
+                String((err as Error).message || err)
+              }`
+            )
             return
           }
-          // trigger a fill on every field that got an answer
-          let filled = 0
-          const saved = (res.data || []) as { index: number }[]
-          const byIndex = new Map(saved.map((s) => [s.index, s]))
-          for (const [i, field] of FIELD_REGISTRY.entries()) {
-            if (byIndex.has(i)) {
-              await field.fill()
-              field.triggerReactUpdate()
-              filled++
-            }
-          }
-          status(`AI filled ${filled} fields ✓`)
-        } catch (err) {
-          status(String((err as Error).message || err))
         }
+        status(`Applied ${filled} fields ✓`)
       }}
     />
   )
+}
+
+const BUTTON_STYLE: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '6px',
+  padding: '10px 18px',
+  borderRadius: '24px',
+  border: 'none',
+  cursor: 'pointer',
+  background: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
+  color: '#fff',
+  fontSize: '15px',
+  fontWeight: 600,
+  fontFamily: 'sans-serif',
+  boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
 }
 
 const AiButton: React.FC<{
@@ -133,21 +192,10 @@ const AiButton: React.FC<{
       <button
         onClick={handle}
         disabled={busy}
-        title="AI Fill — autofill all form fields from your resume"
-        style={{
-          width: '48px',
-          height: '48px',
-          borderRadius: '50%',
-          border: 'none',
-          cursor: busy ? 'wait' : 'pointer',
-          background: 'linear-gradient(135deg, #7c3aed, #4f46e5)',
-          color: '#fff',
-          fontSize: '22px',
-          boxShadow: '0 4px 14px rgba(0,0,0,0.3)',
-          fontFamily: 'sans-serif',
-        }}
+        title="Apply All — autofill every field from your saved answers + AI"
+        style={{ ...BUTTON_STYLE, cursor: busy ? 'wait' : 'pointer' }}
       >
-        ✨
+        <span style={{ fontSize: '16px' }}>✨</span> Apply All
       </button>
     </div>
   )

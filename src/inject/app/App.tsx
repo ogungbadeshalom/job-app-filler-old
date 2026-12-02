@@ -7,7 +7,6 @@ import { ContextProvider } from './AppContext'
 
 import { BaseFormInput } from './services/formFields/baseFormInput'
 import { FieldWidgetButtons } from './FieldWidget/FieldWidgetButtons'
-import Logo from '@src/shared/components/Logo'
 
 const Main: FC = () => {
   return (
@@ -15,9 +14,9 @@ const Main: FC = () => {
       <Box my={'4px'}>
         <Grid container spacing={1} alignItems="center">
           <Grid item>
-            <Logo />
-          </Grid>
-          <Grid item>
+            {/* Logo intentionally removed here: its "jaf" text lands inside the
+                field container on classic Greenhouse/Workday and gets picked up
+                by innerText-based field readers, corrupting saved answers. */}
             <FieldWidgetButtons />
           </Grid>
         </Grid>
