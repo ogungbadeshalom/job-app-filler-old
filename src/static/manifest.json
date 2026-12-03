@@ -2,23 +2,20 @@
   "manifest_version": 3,
   "name": "Apply All - Job Application Autofiller",
   "description": "One-click Apply All: AI autofills every field and attaches your resume.",
-  "version": "3.2.0",
+  "version": "3.2.2",
   "action": {
     "default_icon": "logo.png",
     "default_title": "Autofill Job Applications - JobAppFiller",
     "default_popup": "popup.html"
   },
-
   "background": {
     "service_worker": "background.js"
   },
-
   "host_permissions": [
     "https://api.deepseek.com/*",
     "https://freeinference.org/*",
     "https://api.openai.com/*"
   ],
-
   "content_scripts": [
     {
       "js": [
