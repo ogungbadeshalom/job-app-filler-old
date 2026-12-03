@@ -160,7 +160,8 @@ export class AddressSearchable extends GreenhouseReactBaseInput<any> {
           this.openDropdown()
           const reactProps = getReactProps(this.searchInputElement)
           for (const storedAnswer of answers) {
-            const answerValue = storedAnswer.answer[0]
+            const raw = storedAnswer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
             this.searchInputElement.value = answerValue
             reactProps?.onChange({ currentTarget: this.searchInputElement })
             const correctAnswerElement = await this.waitForCorrectAnswerElement(

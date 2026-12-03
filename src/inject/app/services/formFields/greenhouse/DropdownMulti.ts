@@ -68,7 +68,8 @@ export class DropdownMulti extends GreenhouseBaseInput<any> {
         dropdown.clearSelection()
         dropdown.open()
         for (const answer of answers) {
-          const answerValue = answer.answer[0]
+          const raw = answer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
           if (dropdown.selectAnswer(answerValue)) {
             break
           }

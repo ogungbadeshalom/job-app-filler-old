@@ -30,9 +30,18 @@ export class TextInput extends GreenhouseReactBaseInput<any> {
       const answers = await this.answer()
       if (answers.length > 0) {
         const firstAnswer = answers[0]
-        this.inputElement.value = firstAnswer.answer
-        const reactProps = getReactProps(this.inputElement)
-        reactProps?.onChange({currentTarget: this.inputElement})
+        // React-controlled fill: native setter + bubbling input event. React
+        // listens for 'input' at the root and reads event.target.value, so a
+        // props.onChange({currentTarget}) call alone never commits the value
+        // (target is undefined -> state unchanged -> re-render wipes it).
+        const setter = Object.getOwnPropertyDescriptor(
+          window.HTMLInputElement.prototype,
+          'value'
+        )?.set
+        setter?.call(this.inputElement, firstAnswer.answer)
+        this.inputElement.dispatchEvent(
+          new Event('input', { bubbles: true })
+        )
       }
   }
 }

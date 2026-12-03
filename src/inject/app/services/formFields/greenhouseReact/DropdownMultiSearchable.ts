@@ -174,7 +174,8 @@ export class DropdownMultiSearchable extends GreenhouseReactBaseInput<any> {
           this.clearSelection()
           this.openDropdown()
           for (const storedAnswer of answers) {
-            const answerValue = storedAnswer.answer[0]
+            const raw = storedAnswer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
             if (!answerValue) {
               break
             }

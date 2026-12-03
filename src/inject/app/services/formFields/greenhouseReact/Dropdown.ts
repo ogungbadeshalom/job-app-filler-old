@@ -161,7 +161,10 @@ export class Dropdown extends GreenhouseReactBaseInput<any> {
         await sleep(100)
         const {answerElements} = this
         for (const storedAnswer of answers) {
-          const answerValue = storedAnswer.answer[0]
+          // AI autofill saves plain strings; the widget UI saves arrays.
+          // Accept both ("United States" vs ["United States"]).
+          const raw = storedAnswer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
           if (!answerValue) {
             break
           }

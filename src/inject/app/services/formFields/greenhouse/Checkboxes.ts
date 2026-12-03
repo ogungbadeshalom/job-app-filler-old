@@ -68,10 +68,12 @@ export class Checkboxes extends GreenhouseBaseInput<any> {
       const answers = await this.answer()
       if (answers.length > 0) {
         for (const answer of answers) {
+          const raw = answer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
           const correctAnswerElement = getElements(
             this.element,
             `.//label`
-          ).find((el) => el.innerText.trim() === answer.answer[0].trim())
+          ).find((el) => String(answerValue || '').trim() !== '' && el.innerText.trim() === String(answerValue).trim())
           if (correctAnswerElement) {
             correctAnswerElement.click()
             break

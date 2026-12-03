@@ -42,6 +42,9 @@ class AsyncQueue<T> {
         taskComplete()
       } catch (error) {
         console.error('Task failed', error)
+        // CRITICAL: the caller awaits enqueue()'s promise — never resolve it
+        // (deadlock: every later fill in the batch hangs forever).
+        taskComplete()
       }
     }
 

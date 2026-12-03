@@ -79,7 +79,9 @@ export class AddressSearchable extends GreenhouseBaseInput<any> {
             correctAnswerXpath
           )
           correctAnswerElement && correctAnswerElement.click()
-          if (this.currentValue() === answer.answer[0]) {
+          const rawa = answer.answer
+          const av = Array.isArray(rawa) ? rawa[0] : rawa
+          if (this.currentValue() === av) {
             return
           }
         }

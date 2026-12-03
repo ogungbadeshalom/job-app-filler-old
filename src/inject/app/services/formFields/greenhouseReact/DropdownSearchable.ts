@@ -91,14 +91,16 @@ export class DropdownSearchable extends GreenhouseReactBaseInput<any> {
             // pagination of lazy answers is 
             if (choices.length < 100) {
               for (const storedAnswer of answers) {
-                const answerValue = storedAnswer.answer[0]
+                const raw = storedAnswer.answer
+                const answerValue = Array.isArray(raw) ? raw[0] : raw
                 if (await this.dropdown.fill(answerValue)) {
                   break
                 }
               }
             } else {
               for (const storedAnswer of answers) {
-                const answerValue = storedAnswer.answer[0]
+                const raw = storedAnswer.answer
+                const answerValue = Array.isArray(raw) ? raw[0] : raw
                 if (await this.dropdown.fillBySearch(answerValue)) {
                   break
                 }

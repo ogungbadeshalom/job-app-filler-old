@@ -53,6 +53,8 @@ export class Server {
 
   private async handleRequest(e: RequestEvent) {
     const { requestId, methodName, data } = e.detail
+    // @ts-ignore
+    if (methodName === 'aiAutofill') console.log('[jaf] server handling aiAutofill')
     let result: any,
       ok: boolean = true
     try {

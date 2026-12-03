@@ -30,9 +30,17 @@ export class Textarea extends GreenhouseReactBaseInput<any> {
     const answers = await this.answer()
     if (answers.length > 0) {
       const firstAnswer = answers[0]
-      this.inputElement.value = firstAnswer.answer
-      const reactProps = getReactProps(this.inputElement)
-      reactProps?.onChange({currentTarget: this.inputElement})
+      // React-controlled fill: native setter + bubbling input event (see
+      // TextInput.fill — props.onChange({currentTarget}) never commits because
+      // React reads event.target.value).
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLTextAreaElement.prototype,
+        'value'
+      )?.set
+      setter?.call(this.inputElement, firstAnswer.answer)
+      this.inputElement.dispatchEvent(
+        new Event('input', { bubbles: true })
+      )
     }
 
   }

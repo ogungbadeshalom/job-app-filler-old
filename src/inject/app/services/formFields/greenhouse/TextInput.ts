@@ -25,7 +25,7 @@ export class TextInput extends GreenhouseBaseInput<any> {
       const firstAnswer = answers[0]
       await fieldFillerQueue.enqueue(async () => {
         this.inputElement().value = firstAnswer.answer
-        this.inputElement().dispatchEvent(new InputEvent("input"))
+        this.inputElement().dispatchEvent(new InputEvent("input", { bubbles: true }))
       })
     }
   }

@@ -14,29 +14,33 @@ export class Client {
   
   
     public send<ResponseData = any>(
-      methodName: string,
-      data?: any,
-      timeout: number = 5000
-    ): Promise<ResponseBody<ResponseData>> {
-      const requestId = uuid4()
-      return new Promise<ResponseBody<ResponseData>>((resolve, reject) => {
-        // setup ResponseEvent listener and
-        function eventHandler(event: CustomEvent) {
-          document.removeEventListener(requestId, eventHandler)
-          resolve(event.detail)
+          methodName: string,
+          data?: any,
+          timeout: number = 5000
+        ): Promise<ResponseBody<ResponseData>> {
+          const requestId = uuid4()
+          return new Promise<ResponseBody<ResponseData>>((resolve, reject) => {
+            // setup ResponseEvent listener and
+            function eventHandler(event: CustomEvent) {
+              document.removeEventListener(requestId, eventHandler)
+              // @ts-ignore
+              if (methodName === 'aiAutofill') console.log('[jaf] client got response for aiAutofill')
+              resolve(event.detail)
+            }
+            document.addEventListener(requestId, eventHandler)
+
+            // send RequestEvent
+            this.sendRequest(requestId, methodName, data)
+            // @ts-ignore
+            if (methodName === 'aiAutofill') console.log('[jaf] client sent aiAutofill request')
+
+            // timeout
+            setTimeout(() => {
+              document.removeEventListener(requestId, eventHandler)
+              reject(new Error(`Timeout: ${timeout} ms`))
+            }, timeout)
+          })
         }
-        document.addEventListener(requestId, eventHandler)
-  
-        // send RequestEvent
-        this.sendRequest(requestId, methodName, data)
-  
-        // timeout
-        setTimeout(() => {
-          document.removeEventListener(requestId, eventHandler)
-          reject(new Error(`Timeout: ${timeout} ms`))
-        }, timeout)
-      })
-    }
   
     private sendRequest(requestId: string, methodName: string, data?: any) {
       sendEvent(this.url, { requestId, methodName, data })

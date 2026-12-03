@@ -45,6 +45,44 @@ const run = async () => {
     childList: true,
     subtree: true,
   })
+
+  // Never-give-up button keeper (JobberSoft overlay design): a React-hydrated
+  // page (new Greenhouse boards) or a multi-step form that rebuilds <body>
+  // destroys the button host on every re-render. Re-attach on the next frame
+  // AFTER the page's own update — rate-limited so a page that re-renders on
+  // every frame only costs us a handful of re-mounts, then one a second.
+  let queued = false
+  let recent: number[] = []
+  const keep = () => {
+    queued = false
+    const el = document.getElementById('jaf-ai-button')
+    if (el && el.isConnected) return
+    const now = Date.now()
+    recent = recent.filter((at) => now - at < 2000)
+    if (recent.length >= 10) return
+    recent.push(now)
+    try {
+      mountAiButton()
+      // a manual popover is closed when its host is re-appended: re-show it
+      const host = document.getElementById('jaf-ai-button')
+      if (host && typeof host.showPopover === 'function' && !host.matches(':popover-open')) {
+        host.showPopover()
+      }
+    } catch {}
+  }
+  const keepObserver = new MutationObserver(() => {
+    if (queued) return
+    queued = true
+    requestAnimationFrame(keep)
+  })
+  keepObserver.observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['open'],
+  })
+  setInterval(keep, 1000)
+
   try {
     mountAiButton()
   } catch {}
@@ -60,11 +98,18 @@ function collectFields(): AiField[] {
     label: field.fieldName || field.fieldType,
     fieldType: field.fieldType as string,
     path: field.path,
-  })).filter(
-    (f) =>
-      f.fieldType !== 'FileInput' &&
-      FIELD_REGISTRY[f.index].element.isConnected
-  )
+  })).filter((f) => {
+    const live = FIELD_REGISTRY[f.index].element.isConnected
+    // File fields are handled by resume-attach, never sent to the LLM (the
+    // model answers them with text, which then blows up File.fill()).
+    const ftype = String(f.fieldType)
+    return (
+      live &&
+      ftype !== 'FileInput' &&
+      ftype !== 'SingleFileUpload' &&
+      ftype !== 'MultiFileUpload'
+    )
+  })
 }
 
 /** Collect live file-upload fields (for resume attachment). */
@@ -123,7 +168,17 @@ function findContinueButton(): HTMLElement | null {
 }
 
 /**
- * Global floating "Apply All" button. Persistent: re-mounted by the observer. */
+ * Global floating "Apply All" button. Persistent: re-mounted by the observer.
+ * Structure follows JobberSoft's proven overlay design:
+ *  - shadow root with all:initial — the ATS's own reset/z-index/box-sizing
+ *    can't restyle or break the button on any board
+ *  - top-layer popover ("manual") — drawn above everything the page has,
+ *    whatever its z-indexes, and immune to body transforms breaking "fixed"
+ *  - appended to <body> (never directly under <html>): React-hydrated pages
+ *    (the new Greenhouse boards) throw the whole <html> away if an extension
+ *    node sits under it, which took the button with it a second after it
+ *    appeared
+ */
 function mountAiButton() {
   const containerId = 'jaf-ai-button'
   const existing = document.getElementById(containerId)
@@ -131,20 +186,36 @@ function mountAiButton() {
     existing.style.display = 'flex'
     return
   }
-  const rootElement = document.createElement('div')
-  rootElement.id = containerId
-  rootElement.style.cssText =
-    'position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;'
-  document.body.appendChild(rootElement)
-  createRoot(rootElement).render(
-    <AiButton
-      onClick={async (status) => {
-        const fields = collectFields()
-        const fileFields = collectFileFields()
-        if (fields.length === 0 && fileFields.length === 0) {
-          status('No form fields detected on this page.')
-          return
-        }
+  const host = document.createElement('div')
+  host.id = containerId
+  host.style.cssText = 'all:initial;position:fixed;bottom:16px;right:16px;z-index:2147483647;display:flex;'
+  // NOTE: never set visibility:hidden here — the button must be visible the
+  // moment it mounts. (A prior "hide until ready" line made it invisible on
+  // every board while the existence checks still passed.)
+  const root = host.attachShadow({ mode: 'open' })
+  const inner = document.createElement('div')
+  root.appendChild(inner)
+  ;(document.body ?? document.documentElement).appendChild(host)
+
+  createRoot(inner).render(
+    <div
+      style={{
+        position: 'fixed',
+        bottom: 16,
+        right: 16,
+        zIndex: 2147483647,
+        fontFamily: '-apple-system, Segoe UI, system-ui, sans-serif',
+      }}
+      onMouseDown={(e) => e.stopPropagation()}
+    >
+      <AiButton
+        onClick={async (status) => {
+          const fields = collectFields()
+          const fileFields = collectFileFields()
+          if (fields.length === 0 && fileFields.length === 0) {
+            status('No form fields detected on this page.')
+            return
+          }
 
         // 0) Attach the stored resume file to every file-upload field.
         let filesAttached = 0
@@ -199,6 +270,7 @@ function mountAiButton() {
               aiFields,
               120000
             )
+            console.log('[jaf] aiAutofill resolved, ok=', res.ok)
             if (!res.ok) {
               status(
                 `${filled} filled from saved answers. AI: ${
@@ -226,6 +298,8 @@ function mountAiButton() {
             for (const s of saved) {
               const p = s.answer?.path
               if (!p) continue
+              // never run File fill logic from AI text answers
+              if (/file|upload/i.test(String(p.fieldType))) continue
               const field = FIELD_REGISTRY.find(
                 (ff) =>
                   ff.element.isConnected &&
@@ -233,9 +307,19 @@ function mountAiButton() {
                   ff.fieldName === p.fieldName &&
                   (ff.section || '') === (p.section || '')
               )
-              if (!field) continue
-              await field.fill().catch(() => {})
+              if (!field) {
+                console.log('[jaf] fill target NOT FOUND for', p.fieldName, p.fieldType)
+                continue
+              }
+              const before = String((field as any).currentValue?.() ?? '').slice(0, 20)
+              await field.fill().catch((e) => console.log('[jaf] fill threw', e))
               field.triggerReactUpdate()
+              const after = String((field as any).currentValue?.() ?? '').slice(0, 20)
+              if (before !== after) {
+                console.log('[jaf] filled', p.fieldName, '=>', JSON.stringify(after))
+              } else {
+                console.log('[jaf] NO CHANGE on', p.fieldName, '(', p.fieldType, ')')
+              }
               aiFilled++
             }
           } catch (err) {
@@ -267,8 +351,9 @@ function mountAiButton() {
             (filesAttached ? ` + ${filesAttached} file${filesAttached === 1 ? '' : 's'} ✓` : '') +
             advanced
         )
-      }}
-    />
+        }}
+      />
+    </div>
   )
 }
 

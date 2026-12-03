@@ -107,7 +107,8 @@ export class DropdownSearchable extends GreenhouseBaseInput<any> {
     await fieldFillerQueue.enqueue(async () => {
       if (answers.length > 0) {
         for (const answer of answers) {
-          const answerValue = answer.answer[0]
+          const raw = answer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
           this.openDropdown()
           if (await this.dropdownElement.selectCorrectAnswer(answerValue)) {
             break

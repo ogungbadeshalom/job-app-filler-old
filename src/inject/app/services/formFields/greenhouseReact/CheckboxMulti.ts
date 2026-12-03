@@ -74,7 +74,9 @@ export class CheckboxMulti extends GreenhouseReactBaseInput<any> {
         const choiceElements = this.choiceElements
         choiceElements.forEach(el => el.uncheck())
         for (const storedAnswer of answers) {
-          const correctChoice = this.choiceElements.find(el => el.value === storedAnswer.answer[0])
+          const raw = storedAnswer.answer
+          const answerValue = Array.isArray(raw) ? raw[0] : raw
+          const correctChoice = this.choiceElements.find(el => el.value === answerValue)
           if (correctChoice) {
             correctChoice.check()
             break
