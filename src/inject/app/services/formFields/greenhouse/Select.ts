@@ -46,6 +46,13 @@ export class Select extends GreenhouseBaseInput<any> {
   get selectedAnswerElement(): HTMLOptionElement {
     return this.selectElement.selectedOptions[0]
   }
+
+  /** All selectable options from the native <select> (for the AI prompt). */
+  public get options(): string[] {
+    return Array.from(this.selectElement?.options ?? []).map(
+      (o) => o.innerText || o.value || ''
+    )
+  }
   currentValue(): string {
     return this.selectElement.selectedOptions[0]?.innerText || ''
   }

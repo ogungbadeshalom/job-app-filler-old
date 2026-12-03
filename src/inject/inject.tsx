@@ -93,12 +93,22 @@ const run = async () => {
 
 /** Collect all discovered fields into AiField descriptors (live fields only). */
 function collectFields(): AiField[] {
-  return FIELD_REGISTRY.map((field, index) => ({
-    index,
-    label: field.fieldName || field.fieldType,
-    fieldType: field.fieldType as string,
-    path: field.path,
-  })).filter((f) => {
+  return FIELD_REGISTRY.map((field, index) => {
+    const options = (field as any).options
+    return {
+      index,
+      label: field.fieldName || field.fieldType,
+      fieldType: field.fieldType as string,
+      path: field.path,
+      // For dropdown/select fields, hand the LLM the real option list so its
+      // answer can match (never a free-form guess). Best-effort: [] when the
+      // field exposes none (e.g. a closed react menu) — fuzzy fill() still
+      // snaps the returned value to a real option at fill time.
+      ...(Array.isArray(options) && options.length > 0
+        ? { options: options as string[] }
+        : {}),
+    }
+  }).filter((f) => {
     const live = FIELD_REGISTRY[f.index].element.isConnected
     // File fields are handled by resume-attach, never sent to the LLM (the
     // model answers them with text, which then blows up File.fill()).

@@ -157,6 +157,16 @@ export abstract class BaseFormInput<AnswerType> {
     return ''
   }
 
+  /**
+   * Selectable options for dropdown/select fields (used to prime the LLM so it
+   * answers with a real option). Defaults to none; dropdown adapters override.
+   * Implementations must NOT mutate page state to read options (native
+   * <select> options and open-menu options are both fair game).
+   */
+  public get options(): string[] {
+    return []
+  }
+
   public get path(): FieldPath {
     return {
       page: this.page,
