@@ -9,6 +9,7 @@ import { FIELD_REGISTRY } from './app/services/formFields/baseFormInput'
 import { AiField } from '@src/shared/utils/ai'
 import { localStorageToFile } from '@src/shared/utils/file'
 import { contentScriptAPI } from './app/services/contentScriptApi'
+import { sleep } from '@src/shared/utils/async'
 
 type InputSetup = (node: Node) => Promise<void>
 const inputRegistrars: [string, InputSetup][] = [
@@ -91,35 +92,73 @@ const run = async () => {
   } catch {}
 }
 
+/**
+ * Read a dropdown/select field's real option list, opening its menu once if it
+ * is currently closed. React-select and classic select2 menus only render their
+ * option nodes while open, so their `options` getter returns [] during a cold
+ * collect — previous behavior left those fields option-less in the LLM prompt,
+ * which is exactly where the model "copies one answer across similar dropdown
+ * questions" (no real options to tell them apart). Briefly opening the menu
+ * once enriches the prompt with each field's OWN options.
+ */
+async function enrichOptions(field: any): Promise<string[]> {
+  const existing: string[] = field?.options
+  if (Array.isArray(existing) && existing.length > 0) return existing
+  if (
+    typeof field?.openDropdown !== 'function' ||
+    typeof field?.closeDropdown !== 'function'
+  ) {
+    return (Array.isArray(existing) ? existing : [])
+  }
+  try {
+    field.openDropdown()
+    await sleep(150) // let the menu render its option nodes
+    const opts: string[] = field.options ?? []
+    try { field.closeDropdown() } catch {}
+    return Array.from(new Set(opts.filter(Boolean)))
+  } catch {
+    // never let a collection-side menu toggle break the whole fill; the
+    // fill-time bestOptionMatch() still snaps a text answer to a real option.
+    try { field.closeDropdown() } catch {}
+    return (Array.isArray(existing) ? existing : [])
+  }
+}
+
 /** Collect all discovered fields into AiField descriptors (live fields only). */
-function collectFields(): AiField[] {
-  return FIELD_REGISTRY.map((field, index) => {
-    const options = (field as any).options
-    return {
+async function collectFields(): Promise<AiField[]> {
+  // Snapshot the connected fields up front: enrichment awaits menu opens, and
+  // the ATS can re-render/regrow the registry meanwhile; a stable snapshot
+  // keeps each descriptor's index pointing at the field it answered.
+  const connected = FIELD_REGISTRY.map((field, index) => ({ field, index })).filter(
+    ({ field }) => {
+      const live = field.element.isConnected
+      // File fields are handled by resume-attach, never sent to the LLM (the
+      // model answers them with text, which then blows up File.fill()).
+      const ftype = String(field.fieldType)
+      return (
+        live &&
+        ftype !== 'FileInput' &&
+        ftype !== 'SingleFileUpload' &&
+        ftype !== 'MultiFileUpload'
+      )
+    }
+  )
+  const out: AiField[] = []
+  for (const { field, index } of connected) {
+    const options = await enrichOptions(field as any)
+    out.push({
       index,
       label: field.fieldName || field.fieldType,
       fieldType: field.fieldType as string,
       path: field.path,
       // For dropdown/select fields, hand the LLM the real option list so its
-      // answer can match (never a free-form guess). Best-effort: [] when the
-      // field exposes none (e.g. a closed react menu) — fuzzy fill() still
-      // snaps the returned value to a real option at fill time.
-      ...(Array.isArray(options) && options.length > 0
-        ? { options: options as string[] }
-        : {}),
-    }
-  }).filter((f) => {
-    const live = FIELD_REGISTRY[f.index].element.isConnected
-    // File fields are handled by resume-attach, never sent to the LLM (the
-    // model answers them with text, which then blows up File.fill()).
-    const ftype = String(f.fieldType)
-    return (
-      live &&
-      ftype !== 'FileInput' &&
-      ftype !== 'SingleFileUpload' &&
-      ftype !== 'MultiFileUpload'
-    )
-  })
+      // answer can match (never a free-form guess). Enriched by opening the
+      // menu once for react/select2 dropdowns; native <select> fields expose
+      // their options directly. Fuzzy fill() still snaps answers at fill time.
+      ...(options.length > 0 ? { options } : {}),
+    })
+  }
+  return out
 }
 
 /** Collect live file-upload fields (for resume attachment). */
@@ -220,7 +259,7 @@ function mountAiButton() {
     >
       <AiButton
         onClick={async (status) => {
-          const fields = collectFields()
+          const fields = await collectFields()
           const fileFields = collectFileFields()
           if (fields.length === 0 && fileFields.length === 0) {
             status('No form fields detected on this page.')

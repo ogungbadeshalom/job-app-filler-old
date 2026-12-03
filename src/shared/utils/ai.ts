@@ -62,6 +62,7 @@ export function buildAiPrompt(resumeText: string, fields: AiField[]): {
       '(5) For missing personal facts (country, city, phone), infer from the resume (e.g. education location); if truly unknowable, give the most reasonable answer. ' +
       '(6) Never invent specific employers, schools, titles, dates, phone numbers, or URLs that are not present in the resume. ' +
       '(7) If a field lists "options", your answer MUST be one of those exact option strings (pick the closest real option; prefer the resume value when it is present among the options). ' +
+      '(8) Answer EACH field independently from ITS OWN label and ITS OWN options. Two fields with similar-looking labels (e.g. "Country" and "State/Province", or two different dropdown questions) are DIFFERENT questions — never reuse the answer you gave to one field just because another field looks similar. If a field has options, choose a real option that correctly answers THAT field\'s question. If a field has no options, still answer it from its own label, not from a neighboring field. ' +
       'Answer every question; only use null if the field is truly not applicable. Keep every answer concise (never more than 4 sentences) so the whole response stays small.',
     user: `RESUME TEXT:\n"""\n${resumeText}\n"""\n\nFORM FIELDS:\n[${fieldList}]\n\nReturn JSON: {"answers": [{"index": 0, "answer": "value"}, ...]} — one entry for EVERY field index.`,
   }
