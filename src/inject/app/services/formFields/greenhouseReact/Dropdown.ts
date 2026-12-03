@@ -2,7 +2,7 @@ import { AnswerValueBackupStrings } from "../../../MoreInfoPopup/AnswerDisplay/A
 import { sleep } from "@src/shared/utils/async";
 import fieldFillerQueue from "@src/shared/utils/fieldFillerQueue";
 import { getElement, getElements } from "@src/shared/utils/getElements";
-import { getReactProps } from "../utils";
+import { getReactProps, bestOptionMatch } from "../utils";
 import { GreenhouseReactBaseInput } from "./GreenhouseReactBaseInput";
 import { xpaths } from "./xpaths";
 import { answerValueInitList } from "../../../hooks/answerValueInit";
@@ -106,12 +106,19 @@ export class Dropdown extends GreenhouseReactBaseInput<any> {
 
   get answerElements(): HTMLElement[] {
     const {dropdownElement} = this
-    return dropdownElement 
+    return dropdownElement
     ? getElements(
       dropdownElement,
       `.//div[starts-with(@class, "select__option")]`
     )
     : []
+  }
+
+  /** Available options, read from the open menu (best-effort, no mutation). */
+  public get options(): string[] {
+    return Array.from(
+      new Set(this.answerElements.map((el) => el.innerText?.trim() || '').filter(Boolean))
+    )
   }
 
   currentValue() {
@@ -168,9 +175,15 @@ export class Dropdown extends GreenhouseReactBaseInput<any> {
           if (!answerValue) {
             break
           }
-          const correctAnswerElement = answerElements.find((el) => { 
-            return el.innerText === answerValue
-          })
+          // Fuzzy-match to a REAL option: the AI/inventory answer may not equal
+          // an option label exactly ("United States Of America" vs "USA").
+          // Pick the best real option so the dropdown actually changes, instead
+          // of leaving it at NO CHANGE.
+          const optionLabels = answerElements.map((el) => el.innerText || '')
+          const matched = bestOptionMatch(answerValue, optionLabels)
+          const matchedIdx = matched ? optionLabels.indexOf(matched) : -1
+          const correctAnswerElement =
+            matchedIdx >= 0 ? answerElements[matchedIdx] : undefined
           if (correctAnswerElement) {
             correctAnswerElement.click()
             break

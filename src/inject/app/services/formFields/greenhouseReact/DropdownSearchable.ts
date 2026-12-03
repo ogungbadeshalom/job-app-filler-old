@@ -6,7 +6,7 @@ import {
   waitForElement,
 } from '@src/shared/utils/getElements'
 import { scrollBack } from '@src/shared/utils/scroll'
-import { getReactProps } from '../utils'
+import { getReactProps, bestOptionMatch } from '../utils'
 import { GreenhouseReactBaseInput } from './GreenhouseReactBaseInput'
 import { xpaths } from './xpaths'
 import { answerValueInitList } from '../../../hooks/answerValueInit'
@@ -57,6 +57,18 @@ export class DropdownSearchable extends GreenhouseReactBaseInput<any> {
 
   currentValue() {
     return this.elements.selectedValue?.innerText || ''
+  }
+
+  /** Available options, read from the open menu (best-effort, no mutation). */
+  public get options(): string[] {
+    return Array.from(
+      new Set(
+        this.elements
+          .leafChoices()
+          .map((el) => el.innerText?.trim() || '')
+          .filter(Boolean)
+      )
+    )
   }
 
   clearSelection(): void {
@@ -150,7 +162,15 @@ class DropdownContainer {
 
   async getCorrectAnswerElement(value: string): Promise<HTMLElement> {
     const choices = await this.elements.waitForChoices()
-    return choices.find((el) => el.innerText === value)
+    // Fuzzy-match to a REAL option label so an answer that doesn't exactly
+    // equal an option still selects the closest real one.
+    const labels = choices.map((el) => el.innerText || '')
+    const matched = bestOptionMatch(value, labels)
+    if (matched) {
+      const idx = labels.indexOf(matched)
+      if (idx >= 0) return choices[idx]
+    }
+    return undefined as any
   }
 
 
@@ -170,6 +190,17 @@ class DropdownContainer {
     if (correctAnswerElement) {
       correctAnswerElement.click()
       return true
+    }
+    // search filtered the list down; fuzzy-match the leaf options that remain
+    const leafChoices = this.elements.leafChoices()
+    const labels = leafChoices.map((el) => el.innerText || '')
+    const matched = bestOptionMatch(value, labels)
+    if (matched) {
+      const idx = labels.indexOf(matched)
+      if (idx >= 0) {
+        leafChoices[idx].click()
+        return true
+      }
     }
     return false
   }
@@ -244,6 +275,14 @@ class Elements {
           `.//div[starts-with(@class, "select__option")]`
         )
       : []
+  }
+
+  /** Options currently visible (after any search filtering has applied). */
+  leafChoices(): HTMLElement[] {
+    return this.choices.filter((el) => {
+      const cs = getComputedStyle(el)
+      return cs.display !== 'none' && cs.visibility !== 'hidden'
+    })
   }
 
   async waitForDropdown(timeout: number = 300): Promise<HTMLElement> {

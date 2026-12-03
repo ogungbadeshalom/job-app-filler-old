@@ -3,7 +3,7 @@ import { sleep } from "@src/shared/utils/async";
 import fieldFillerQueue from "@src/shared/utils/fieldFillerQueue";
 import { getElement, getElements, waitForElement, } from "@src/shared/utils/getElements";
 import { scrollBack } from "@src/shared/utils/scroll";
-import { fillReactTextInput, getReactProps } from "../utils";
+import { fillReactTextInput, getReactProps, bestOptionMatch } from "../utils";
 import { GreenhouseReactBaseInput } from "./GreenhouseReactBaseInput";
 import { xpaths } from "./xpaths";
 import { answerValueInitList } from "../../../hooks/answerValueInit";
@@ -99,6 +99,12 @@ export class DropdownMultiSearchable extends GreenhouseReactBaseInput<any> {
       : []
   }
 
+  public get options(): string[] {
+    return Array.from(
+      new Set(this.answerElements.map((el) => el.innerText?.trim() || '').filter(Boolean))
+    )
+  }
+
   currentValue() {
     return this.selectedValueElement?.innerText || ''
   }
@@ -180,9 +186,22 @@ export class DropdownMultiSearchable extends GreenhouseReactBaseInput<any> {
               break
             }
             fillReactTextInput(this.searchInputElement, answerValue)
-            const correctAnswerElement = await this.waitForCorrectAnswerElement(
+            let correctAnswerElement = await this.waitForCorrectAnswerElement(
               answerValue
             )
+            if (!correctAnswerElement) {
+              // search filtered the list; fuzzy-match the visible options left
+              const visible = this.answerElements.filter((el) => {
+                const cs = getComputedStyle(el)
+                return cs.display !== 'none' && cs.visibility !== 'hidden'
+              })
+              const labels = visible.map((el) => el.innerText || '')
+              const matched = bestOptionMatch(answerValue, labels)
+              if (matched) {
+                const idx = labels.indexOf(matched)
+                if (idx >= 0) correctAnswerElement = visible[idx]
+              }
+            }
             if (correctAnswerElement) {
               correctAnswerElement.click()
               break

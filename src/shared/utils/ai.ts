@@ -6,6 +6,11 @@ export type AiField = {
   label: string
   fieldType: string
   path: FieldPath
+  /** Allowed/selectable values for dropdown/select fields. When present, the
+   *  model MUST answer with one of these exact strings so the answer can match
+   *  a real option on the form (previously the model invented answers that no
+   *  actual dropdown option matched -> NO CHANGE). */
+  options?: string[]
 }
 
 export type AiAnswer = {
@@ -35,10 +40,16 @@ export function buildAiPrompt(resumeText: string, fields: AiField[]): {
   user: string
 } {
   const fieldList = fields
-    .map(
-      (f) =>
-        `{"index": ${f.index}, "label": ${JSON.stringify(f.label)}, "fieldType": "${f.fieldType}"}`
-    )
+    .map((f) => {
+      const base = `{"index": ${f.index}, "label": ${JSON.stringify(f.label)}, "fieldType": "${f.fieldType}"}`
+      // When the field has selectable options, tell the model what it may pick
+      // from (so its answer can match a real option instead of being a free-form
+      // guess that no dropdown option equals).
+      if (Array.isArray(f.options) && f.options.length > 0) {
+        return `${base.slice(0, -1)}, "options": ${JSON.stringify(f.options)}}`
+      }
+      return base
+    })
     .join(',\n')
   return {
     system:
@@ -50,6 +61,7 @@ export function buildAiPrompt(resumeText: string, fields: AiField[]): {
       '(4) For yes/no and eligibility questions, infer the best answer from the resume; if the resume does not clearly contradict it, answer "Yes" when the applicant\'s experience plausibly relates, otherwise "No". ' +
       '(5) For missing personal facts (country, city, phone), infer from the resume (e.g. education location); if truly unknowable, give the most reasonable answer. ' +
       '(6) Never invent specific employers, schools, titles, dates, phone numbers, or URLs that are not present in the resume. ' +
+      '(7) If a field lists "options", your answer MUST be one of those exact option strings (pick the closest real option; prefer the resume value when it is present among the options). ' +
       'Answer every question; only use null if the field is truly not applicable. Keep every answer concise (never more than 4 sentences) so the whole response stays small.',
     user: `RESUME TEXT:\n"""\n${resumeText}\n"""\n\nFORM FIELDS:\n[${fieldList}]\n\nReturn JSON: {"answers": [{"index": 0, "answer": "value"}, ...]} — one entry for EVERY field index.`,
   }

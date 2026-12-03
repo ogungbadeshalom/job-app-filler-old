@@ -48,3 +48,5 @@ export const addCharacterMutationObserver = (
     subtree: true,
   })
 }
+
+export { bestOptionMatch } from './optionMatch'

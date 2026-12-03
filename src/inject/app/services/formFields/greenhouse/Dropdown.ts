@@ -1,6 +1,6 @@
 import { AnswerValueBackupStrings } from '../../../MoreInfoPopup/AnswerDisplay/AnswerValueDisplay/AnswerValueBackupStrings'
 import fieldFillerQueue from '@src/shared/utils/fieldFillerQueue'
-import { getElement } from '@src/shared/utils/getElements'
+import { getElement, getElements } from '@src/shared/utils/getElements'
 import { GreenhouseBaseInput } from './GreenhouseBaseInput'
 import { xpaths } from './xpaths'
 import { answerValueInitList } from '../../../hooks/answerValueInit'
@@ -68,6 +68,15 @@ export class Dropdown extends GreenhouseBaseInput<any> {
 
   get dropdownId(): string {
     return getElement(this.select2ContainerElement, "./label")?.getAttribute("for")
+  }
+
+  /** Best-effort: options visible when the select2 menu is open. */
+  public get options(): string[] {
+    if (!this.dropdownIsOpen) return []
+    const lis = getElements(this.dropdownElement ?? document, './/li')
+    return Array.from(
+      new Set(lis.map((li) => li.innerText?.trim() || '').filter(Boolean))
+    )
   }
 
   get dropdownElement(): HTMLElement {
