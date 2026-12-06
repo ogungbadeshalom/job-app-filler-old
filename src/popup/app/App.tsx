@@ -80,6 +80,10 @@ export const App: FC<{}> = () => {
       try {
         if (/\.pdf$/i.test(file.name)) {
           extracted = await extractPdfText(file)
+        } else if (/\.docx$/i.test(file.name)) {
+          extracted = await extractDocxText(file)
+        } else if (/\.rtf$/i.test(file.name)) {
+          extracted = extractRtfText(await file.text())
         } else if (/\.(txt|md)$/i.test(file.name)) {
           extracted = await file.text()
         } else {
@@ -96,13 +100,43 @@ export const App: FC<{}> = () => {
           extracted ? ' (text extracted ✓)' : ' — paste text manually'
         }`
       )
-    } catch (err) {
+    } catch (e) {
       notify('Could not read that file.')
     }
   }
 
   const removeResumeFile = () => {
     setAiSettings((prev) => ({ ...prev, resumeFile: null }))
+  }
+
+  // .docx text extraction via mammoth's browser build (dynamic chunk so the
+  // popup bundle stays lean; same lazy pattern as pdfjs below).
+  const extractDocxText = async (file: File): Promise<string> => {
+    try {
+      // @ts-ignore – 'mammoth/mammoth.browser' has no bundled type entry
+      const mammoth = await import(/* webpackChunkName: "mammoth" */ 'mammoth/mammoth.browser')
+      const arrayBuffer = await file.arrayBuffer()
+      const result = await mammoth.extractRawText({ arrayBuffer })
+      const value = typeof result === 'string' ? result : result?.value || ''
+      return String(value).replace(/ {2,}/g, ' ').trim()
+    } catch (e) {
+      console.error('[jaf] docx extraction failed:', e)
+      return ''
+    }
+  }
+
+  // .rtf is plain text wrapped in control words — strip the escapes:
+  // decode \\uNNNN / \\'hh first, then drop control groups/words.
+  const extractRtfText = (rtf: string): string => {
+    return rtf
+      .replace(/\\u(-?\d+)\s?/g, (_, n: string) => String.fromCharCode(Number(n)))
+      .replace(/\\'([0-9a-fA-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)))
+      .replace(/\{\\[^{}]*\}/g, ' ')
+      .replace(/\\[a-z]+-?\d* ?/gi, ' ')
+      .replace(/[{}]/g, ' ')
+      .replace(/[ \t]+/g, ' ')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim()
   }
 
   // PDF text extraction via pdfjs-dist (handles CID/hex-encoded fonts that a

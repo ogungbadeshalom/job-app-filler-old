@@ -1,6 +1,6 @@
 {
   "name": "job-app-filler",
-  "version": "3.2.4",
+  "version": "3.2.5",
   "description": "Elevated Autofill for those pesky job application sites.",
   "main": "index.js",
   "scripts": {
@@ -45,6 +45,7 @@
     "webpack-merge": "^5.10.0"
   },
   "dependencies": {
+    "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438"
   }
 }
