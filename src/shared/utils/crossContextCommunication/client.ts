@@ -20,8 +20,13 @@ export class Client {
         ): Promise<ResponseBody<ResponseData>> {
           const requestId = uuid4()
           return new Promise<ResponseBody<ResponseData>>((resolve, reject) => {
+            let settled = false
+            let timer: ReturnType<typeof setTimeout>
             // setup ResponseEvent listener and
             function eventHandler(event: CustomEvent) {
+              if (settled) return
+              settled = true
+              clearTimeout(timer)
               document.removeEventListener(requestId, eventHandler)
               // @ts-ignore
               if (methodName === 'aiAutofill') console.log('[jaf] client got response for aiAutofill')
@@ -34,8 +39,12 @@ export class Client {
             // @ts-ignore
             if (methodName === 'aiAutofill') console.log('[jaf] client sent aiAutofill request')
 
-            // timeout
-            setTimeout(() => {
+            // timeout — must be cleared on settle: a dangling 120s timer per
+            // aiAutofill call used to linger and fire reject() on an
+            // already-resolved promise on every page.
+            timer = setTimeout(() => {
+              if (settled) return
+              settled = true
               document.removeEventListener(requestId, eventHandler)
               reject(new Error(`Timeout: ${timeout} ms`))
             }, timeout)

@@ -29,6 +29,10 @@ export const App: FC<{}> = () => {
   const [snackbarOpen, setSnackbarOpen] = useState<boolean>(false)
   const [snackbarMessage, setSnackbarMessage] = useState<string>('')
   const [aiSettings, setAiSettings] = useState<AiSettings>(DEFAULT_AI_SETTINGS)
+  // Snapshot of the last-persisted settings: `dirty` compares against it so
+  // the Save button reflects unsaved edits (the classic trap: change resume
+  // text / API key, forget Save, Apply All runs on stale settings).
+  const [savedSettings, setSavedSettings] = useState<AiSettings | null>(null)
   const resumeFileRef = useRef<HTMLInputElement>(null)
   const handleCloseSnackbar = (
     event: React.SyntheticEvent | Event,
@@ -45,12 +49,20 @@ export const App: FC<{}> = () => {
     chrome.storage.local.get('aiSettings').then((stored) => {
       if (stored.aiSettings) {
         setAiSettings({ ...DEFAULT_AI_SETTINGS, ...stored.aiSettings })
+        setSavedSettings({ ...DEFAULT_AI_SETTINGS, ...stored.aiSettings })
+      } else {
+        setSavedSettings({ ...DEFAULT_AI_SETTINGS })
       }
     })
   }, [])
 
+  const dirty =
+    savedSettings !== null &&
+    JSON.stringify(aiSettings) !== JSON.stringify(savedSettings)
+
   const saveAiSettings = async () => {
     await chrome.storage.local.set({ aiSettings })
+    setSavedSettings({ ...aiSettings })
     notify('Saved ✓')
   }
 
@@ -258,8 +270,13 @@ export const App: FC<{}> = () => {
             placeholder="sk-..."
             sx={{ mb: 1 }}
           />
-          <Button variant="contained" onClick={saveAiSettings} fullWidth>
-            Save settings
+          <Button
+            variant="contained"
+            onClick={saveAiSettings}
+            fullWidth
+            disabled={!dirty}
+          >
+            {dirty ? 'Save changes •' : 'Saved ✓'}
           </Button>
           <Divider sx={{ my: 2 }} />
           <Typography variant="h5" sx={{ mt: 2, mb: 1 }}>

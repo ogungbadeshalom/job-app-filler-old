@@ -12,6 +12,14 @@ import { contentScriptAPI } from './app/services/contentScriptApi'
 import { sleep } from '@src/shared/utils/async'
 
 type InputSetup = (node: Node) => Promise<void>
+
+/**
+ * Module-level run guard: React's `busy` state is asynchronous — two rapid
+ * clicks can both pass `if (busy) return` before the re-render lands, firing
+ * two concurrent aiAutofill calls (double LLM spend + racing fills of the
+ * same fields). The synchronous flag closes the race for real.
+ */
+let applyAllInFlight = false
 const inputRegistrars: [string, InputSetup][] = [
   ['myworkdayjobs.com', workday],
   ['myworkdaysite.com', workday],
@@ -191,7 +199,10 @@ function collectFileFields() {
 function findContinueButton(): HTMLElement | null {
   const buttons = [
     ...document.querySelectorAll<HTMLElement>(
-      'button, [role="button"], input[type="submit"], input[type="button"]'
+      // NEVER input[type="submit"]: value-as-label inputs ("Save and
+      // Continue", "Next") submit the form on the final step regardless of
+      // their label — submission is always the human's click.
+      'button, [role="button"], input[type="button"]'
     ),
   ]
   const text = (el: HTMLElement) =>
@@ -319,13 +330,17 @@ function mountAiButton() {
               aiFields,
               120000
             )
-            console.log('[jaf] aiAutofill resolved, ok=', res.ok)
-            if (!res.ok) {
-              status(
-                `${filled} filled from saved answers. AI: ${
-                  String(res.data?.message || 'failed')
-                }`
+            console.log('[jaf] aiAutofill resolved, ok=', res?.ok)
+            if (!res?.ok) {
+              // Surface the REAL failure reason (bridge Error messages from
+              // contentScript like 'No API key saved…' arrive as
+              // data.message), never a generic 'failed'.
+              const reason = String(
+                res?.data?.message ||
+                  (res as any)?.error ||
+                  'AI request failed — check your API key/model/base URL'
               )
+              status(`${filled} filled from saved answers. AI: ${reason}`)
               return
             }
             const saved = (res.data || []) as {
@@ -366,10 +381,16 @@ function mountAiButton() {
               const after = String((field as any).currentValue?.() ?? '').slice(0, 20)
               if (before !== after) {
                 console.log('[jaf] filled', p.fieldName, '=>', JSON.stringify(after))
+                aiFilled++
+              } else if (after !== '') {
+                // already carried the correct value before this run — the DOM
+                // is right, count it. An empty after = the fill never landed
+                // (unmatched dropdown option etc.) — do NOT count it.
+                console.log('[jaf] already correct', p.fieldName)
+                aiFilled++
               } else {
                 console.log('[jaf] NO CHANGE on', p.fieldName, '(', p.fieldType, ')')
               }
-              aiFilled++
             }
           } catch (err) {
             status(
@@ -428,12 +449,20 @@ const AiButton: React.FC<{
   const [busy, setBusy] = React.useState(false)
   const [status, setStatus] = React.useState<string>('')
   const handle = async () => {
-    if (busy) return
+    if (busy || applyAllInFlight) {
+      // synchronous guard: a second click during the LLM wait must never
+      // fire a second concurrent aiAutofill (double API charge + racing
+      // fills).
+      setStatus('Already running — wait for the current run to finish.')
+      return
+    }
+    applyAllInFlight = true
     setBusy(true)
     setStatus('')
     try {
       await onClick(setStatus)
     } finally {
+      applyAllInFlight = false
       setBusy(false)
     }
   }

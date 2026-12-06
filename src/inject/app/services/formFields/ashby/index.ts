@@ -3,6 +3,7 @@ import { Textarea } from './Textarea'
 import { Checkbox } from './Checkbox'
 import { FileInput } from './FileInput'
 import { getElements } from '@src/shared/utils/getElements'
+import { bestOptionMatch } from '../utils'
 import { ASHBY_ROOT } from './AshbyBaseInput'
 
 /**
@@ -34,9 +35,17 @@ export class Dropdown extends TextInput {
     if (!control) return
     control.click()
     await new Promise((r) => setTimeout(r, 400))
-    // options usually render in a portal at body level
+    // options usually render in a portal at body level. Match FUZZY, never
+    // exact: the AI/stored answer may be 'United States' while the real option
+    // reads 'United States of America' (or differs by whitespace/nbsp). This
+    // mirrors the greenhouseReact fix (bestOptionMatch: exact → normalized →
+    // acronym → jaccard/overlap/prefix).
     const all = getElements(document, `//div[contains(@class, 'option') or @role='option']`)
-    const option = all.find((o) => o.textContent?.trim() === target)
+    const labels = all.map((o) => (o.textContent || '').trim())
+    const matched = bestOptionMatch(target, labels)
+    const option = matched
+      ? all.find((o) => (o.textContent || '').trim() === matched)
+      : null
     if (option) {
       option.click()
     } else {
