@@ -1,6 +1,6 @@
 {
   "name": "job-app-filler",
-  "version": "3.2.5",
+  "version": "3.2.6",
   "description": "Elevated Autofill for those pesky job application sites.",
   "main": "index.js",
   "scripts": {

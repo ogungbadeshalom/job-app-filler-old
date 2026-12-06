@@ -6,24 +6,20 @@ import {
   Chip,
   Container,
   Divider,
-  IconButton,
   Paper,
   Snackbar,
   SnackbarCloseReason,
   Stack,
   TextField,
-  Tooltip,
   Typography,
 } from '@mui/material'
 
 import { ThemeProvider } from '@emotion/react'
 import { theme } from '@src/shared/utils/react'
-import { ContentCopyIcon, GitHubIcon, OpenInNewIcon } from '@src/shared/utils/icons'
+import { OpenInNewIcon } from '@src/shared/utils/icons'
 import { LogoTitleBar } from '@src/shared/components/LogoTitleBar'
 import { DEFAULT_AI_SETTINGS, AiSettings } from '@src/shared/utils/ai'
 import { fileToLocalStorage } from '@src/shared/utils/file'
-
-const EMAIL_ADDRESS = 'badeshalom@gmail.com'
 
 export const App: FC<{}> = () => {
   const [snackbarOpen, setSnackbarOpen] = useState<boolean>(false)
@@ -322,42 +318,7 @@ export const App: FC<{}> = () => {
             Your data is stored locally, on your browser and isn't sent{' '}
             <em>anywhere</em> (except the optional AI request you configure).
           </Typography>
-          <Divider sx={{ my: 2 }} />
-          <Box my={1}>
-            <Button
-              target="_blank"
-              href="https://github.com/ogungbadeshalom/job-app-filler"
-              startIcon={<GitHubIcon />}
-              variant="outlined"
-            >
-              Contribute
-            </Button>
-          </Box>
-          <Box sx={{ mt: 2 }}>
-            <Tooltip title={EMAIL_ADDRESS}>
-              <Button
-                href={'mailto:' + EMAIL_ADDRESS}
-                size="small"
-                variant="text"
-                target="_blank"
-              >
-                Contact
-              </Button>
-            </Tooltip>
-            <Tooltip title="Copy email address">
-              <IconButton
-                size={'small'}
-                onClick={() => {
-                  navigator.clipboard.writeText(EMAIL_ADDRESS)
-                  setSnackbarMessage('Copied.')
-                  setSnackbarOpen(true)
-                }}
-              >
-                <ContentCopyIcon />
-              </IconButton>
-            </Tooltip>
-          </Box>
-        </Container>
+          </Container>
         <Snackbar
           open={snackbarOpen}
           autoHideDuration={2000}
